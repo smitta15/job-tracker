@@ -6,7 +6,7 @@ import {
   STATUS_LABELS,
   STATUS_COLORS,
 } from "../constants/status";
-import { getJobs, getJobStats, updateJobStatus } from "../api/client";
+import { getJobs, getJobStats, updateJobStatus, updateJobApplication } from "../api/client";
 import { JobCard } from "../components/JobCard";
 
 export const TrackerPage: React.FC = () => {
@@ -20,10 +20,15 @@ export const TrackerPage: React.FC = () => {
       setLoading(true);
       setError(null);
       const [jobsData, statsData] = await Promise.all([
-        getJobs({ sort: "newest" }),
+        getJobs({ sort: "newest", limit: 100 }),
         getJobStats(),
       ]);
-      setJobs(jobsData);
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, jobsData.pagination.pages - 1) }, (_, index) =>
+          getJobs({ sort: "newest", limit: 100, page: index + 2 })
+        )
+      );
+      setJobs([...jobsData.jobs, ...remainingPages.flatMap((result) => result.jobs)]);
       setStats(statsData);
     } catch (err: any) {
       setError(err.message || "Failed to load pipeline tracker");
@@ -39,7 +44,7 @@ export const TrackerPage: React.FC = () => {
   const handleStatusChange = async (jobId: string, newStatus: JobStatus) => {
     const updated = await updateJobStatus(jobId, newStatus);
     setJobs((prev) =>
-      prev.map((j) => (j._id === jobId ? { ...j, status: updated.status } : j))
+      prev.map((j) => (j._id === jobId ? updated : j))
     );
 
     try {
@@ -48,6 +53,15 @@ export const TrackerPage: React.FC = () => {
     } catch {
       // Ignore stats refresh failure
     }
+  };
+
+  const handleApplicationUpdate = async (
+    jobId: string,
+    payload: Parameters<typeof updateJobApplication>[1]
+  ) => {
+    const updated = await updateJobApplication(jobId, payload);
+    setJobs((previous) => previous.map((job) => job._id === jobId ? updated : job));
+    return updated;
   };
 
   const totalJobs = jobs.length;
@@ -148,6 +162,7 @@ export const TrackerPage: React.FC = () => {
                           job={job}
                           compact={true}
                           onStatusChange={handleStatusChange}
+                          onApplicationUpdate={handleApplicationUpdate}
                         />
                       ))
                     )}

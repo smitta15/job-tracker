@@ -1,0 +1,33 @@
+name: CI
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Backend build and tests
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/job-tracker-ci
+          JWT_SECRET: ci-test-secret-ci-test-secret-123456789
+      - name: Frontend build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build

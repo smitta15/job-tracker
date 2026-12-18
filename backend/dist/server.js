@@ -11,6 +11,12 @@ const cron_1 = require("./cron");
 const PORT = Number(process.env.PORT) || 4000;
 const startServer = async () => {
     try {
+        if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+            throw new Error("JWT_SECRET must contain at least 32 characters");
+        }
+        if (process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "true") {
+            throw new Error("COOKIE_SECURE=true is required in production");
+        }
         // 1. Connect to MongoDB
         await (0, db_1.connectDB)();
         // 2. Initialize Cron Job (after DB connects)

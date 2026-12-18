@@ -6,12 +6,31 @@ import {
   LOCATION_PLACEHOLDER,
   ROLE_SUGGESTIONS,
 } from "../constants/defaults";
+import { useWorkspaceUser } from "../components/DashboardLayout";
 
 export const SettingsPage: React.FC = () => {
+  const user = useWorkspaceUser();
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    localStorage.getItem("jobtracker-theme") === "dark" ? "dark" : "light"
+  );
+  const [applicationAlerts, setApplicationAlerts] = useState(() =>
+    localStorage.getItem("jobtracker-notify-applications") !== "false"
+  );
+  const [jobAlerts, setJobAlerts] = useState(() =>
+    localStorage.getItem("jobtracker-notify-jobs") !== "false"
+  );
   const [role, setRole] = useState("");
   const [location, setLocation] = useState("");
   const [originalRole, setOriginalRole] = useState("");
   const [originalLocation, setOriginalLocation] = useState("");
+  const [experienceYears, setExperienceYears] = useState("");
+  const [education, setEducation] = useState("");
+  const [employmentType, setEmploymentType] = useState("");
+  const [originalProfile, setOriginalProfile] = useState({
+    experienceYears: "",
+    education: "",
+    employmentType: "",
+  });
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -29,6 +48,15 @@ export const SettingsPage: React.FC = () => {
           setLocation(data.location || "");
           setOriginalRole(data.role || "");
           setOriginalLocation(data.location || "");
+          const profile = {
+            experienceYears: data.experienceYears == null ? "" : String(data.experienceYears),
+            education: data.education || "",
+            employmentType: data.employmentType || "",
+          };
+          setExperienceYears(profile.experienceYears);
+          setEducation(profile.education);
+          setEmploymentType(profile.employmentType);
+          setOriginalProfile(profile);
         }
       } catch (err: any) {
         if (isMounted) {
@@ -47,7 +75,12 @@ export const SettingsPage: React.FC = () => {
     };
   }, []);
 
-  const hasChanges = role.trim() !== originalRole || location.trim() !== originalLocation;
+  const hasChanges =
+    role.trim() !== originalRole ||
+    location.trim() !== originalLocation ||
+    experienceYears !== originalProfile.experienceYears ||
+    education.trim() !== originalProfile.education ||
+    employmentType !== originalProfile.employmentType;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,12 +104,24 @@ export const SettingsPage: React.FC = () => {
       const updated = await updateSettings({
         role: trimmedRole,
         location: trimmedLoc,
+        experienceYears: experienceYears === "" ? null : Number(experienceYears),
+        education: education.trim(),
+        employmentType,
       });
 
       setRole(updated.role);
       setLocation(updated.location);
       setOriginalRole(updated.role);
       setOriginalLocation(updated.location);
+      const profile = {
+        experienceYears: updated.experienceYears == null ? "" : String(updated.experienceYears),
+        education: updated.education || "",
+        employmentType: updated.employmentType || "",
+      };
+      setExperienceYears(profile.experienceYears);
+      setEducation(profile.education);
+      setEmploymentType(profile.employmentType);
+      setOriginalProfile(profile);
       setSuccessMessage("Settings saved successfully! Job match scores have been updated.");
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: any) {
@@ -91,14 +136,61 @@ export const SettingsPage: React.FC = () => {
     setErrorMessage(null);
   };
 
+  const updateTheme = (value: "light" | "dark") => {
+    setTheme(value);
+    localStorage.setItem("jobtracker-theme", value);
+    window.dispatchEvent(new Event("jobtracker-theme-change"));
+  };
+
+  const updateNotification = (key: string, value: boolean, update: (value: boolean) => void) => {
+    update(value);
+    localStorage.setItem(key, String(value));
+  };
+
   return (
     <div className="page-container settings-page">
       <div className="page-header">
-        <h1 className="page-title">Search & Matching Preferences</h1>
+        <h1 className="page-title">Settings</h1>
         <p className="page-subtitle">
-          Configure the role and location searched on LinkedIn, and manage your technical skills.
+          Manage your profile, job matching, appearance, and notification preferences.
         </p>
       </div>
+
+      <section className="settings-card account-settings-card">
+        <h2 className="settings-card-title">Account profile</h2>
+        <p className="settings-card-desc">Your signed-in account details.</p>
+        <div className="account-profile-fields">
+          <div className="form-group">
+            <label className="form-label">Name</label>
+            <input className="form-input" value={user.name} readOnly aria-readonly="true" />
+          </div>
+          <div className="form-group">
+            <label className="form-label">Email</label>
+            <input className="form-input" value={user.email} readOnly aria-readonly="true" />
+          </div>
+        </div>
+        <p className="form-hint">Account identity is managed by your sign-in provider.</p>
+      </section>
+
+      <section className="settings-card preference-settings-card">
+        <h2 className="settings-card-title">Preferences</h2>
+        <p className="settings-card-desc">These preferences are saved in this browser.</p>
+        <div className="preference-row">
+          <div><strong>Appearance</strong><span>Choose your dashboard color theme.</span></div>
+          <select className="form-input preference-select" aria-label="Theme preference" value={theme} onChange={(event) => updateTheme(event.target.value as "light" | "dark")}>
+            <option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </div>
+        <div className="preference-row">
+          <div><strong>Application updates</strong><span>Keep this preference for future application notifications.</span></div>
+          <input type="checkbox" checked={applicationAlerts} onChange={(event) => updateNotification("jobtracker-notify-applications", event.target.checked, setApplicationAlerts)} aria-label="Application update notifications" />
+        </div>
+        <div className="preference-row">
+          <div><strong>Job recommendations</strong><span>Keep this preference for future job notifications.</span></div>
+          <input type="checkbox" checked={jobAlerts} onChange={(event) => updateNotification("jobtracker-notify-jobs", event.target.checked, setJobAlerts)} aria-label="Job recommendation notifications" />
+        </div>
+        <p className="form-hint">Notification delivery (email or push) is not enabled; these preferences are stored locally.</p>
+      </section>
 
       <div className="settings-grid">
         {/* Role & Location Card */}
@@ -107,7 +199,7 @@ export const SettingsPage: React.FC = () => {
             <span className="settings-card-icon">🔎</span> Search Criteria
           </h2>
           <p className="settings-card-desc">
-            The scraper searches LinkedIn guest postings for this exact role and location.
+            Listings come from configured job providers. Matching also considers your experience and education.
           </p>
 
           {errorMessage && (
@@ -128,7 +220,7 @@ export const SettingsPage: React.FC = () => {
             <form className="settings-form" onSubmit={handleSave}>
               <div className="form-group">
                 <label htmlFor="role-input" className="form-label">
-                  Target Job Role <span className="required-star">*</span>
+                  Preferred Role for Matching <span className="required-star">*</span>
                 </label>
                 <input
                   id="role-input"
@@ -143,8 +235,55 @@ export const SettingsPage: React.FC = () => {
                   disabled={saving}
                 />
                 <span className="form-hint">
-                  Single primary job title (e.g. Full Stack Developer, Frontend Engineer).
+                  This helps rank recommendations. Find Jobs can search any role and isn't limited to this preference.
                 </span>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="experience-input" className="form-label">Your years of experience</label>
+                <input
+                  id="experience-input"
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="1"
+                  className="form-input"
+                  value={experienceYears}
+                  onChange={(event) => setExperienceYears(event.target.value)}
+                  disabled={saving}
+                />
+                <span className="form-hint">Used when a listing states a years-of-experience requirement.</span>
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="education-input" className="form-label">Education or qualification</label>
+                <input
+                  id="education-input"
+                  type="text"
+                  maxLength={120}
+                  className="form-input"
+                  placeholder="e.g. Bachelor's degree in Computer Science"
+                  value={education}
+                  onChange={(event) => setEducation(event.target.value)}
+                  disabled={saving}
+                />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="employment-input" className="form-label">Preferred employment type</label>
+                <select
+                  id="employment-input"
+                  className="form-input"
+                  value={employmentType}
+                  onChange={(event) => setEmploymentType(event.target.value)}
+                  disabled={saving}
+                >
+                  <option value="">Any type</option>
+                  <option value="full_time">Full-time</option>
+                  <option value="part_time">Part-time</option>
+                  <option value="contract">Contract</option>
+                  <option value="internship">Internship</option>
+                </select>
               </div>
 
               {/* Role Suggestions */}
@@ -209,6 +348,9 @@ export const SettingsPage: React.FC = () => {
                     onClick={() => {
                       setRole(originalRole);
                       setLocation(originalLocation);
+                      setExperienceYears(originalProfile.experienceYears);
+                      setEducation(originalProfile.education);
+                      setEmploymentType(originalProfile.employmentType);
                       setErrorMessage(null);
                     }}
                     disabled={saving}

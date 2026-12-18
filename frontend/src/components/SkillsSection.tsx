@@ -127,12 +127,7 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
 
   return (
     <div className="skills-section-card">
-      <div
-        className="skills-header"
-        onClick={() => setIsExpanded(!isExpanded)}
-        role="button"
-        tabIndex={0}
-      >
+      <div className="skills-header">
         <div className="skills-header-left">
           <span className="skills-icon">🎯</span>
           <h2 className="skills-title">My Skills</h2>
@@ -150,6 +145,8 @@ export const SkillsSection: React.FC<SkillsSectionProps> = ({
             type="button"
             className="toggle-collapse-btn"
             aria-label={isExpanded ? "Collapse skills" : "Expand skills"}
+            aria-expanded={isExpanded}
+            onClick={() => setIsExpanded((expanded) => !expanded)}
           >
             {isExpanded ? "▲ Collapse" : "▼ Expand"}
           </button>

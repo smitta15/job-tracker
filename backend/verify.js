@@ -4,6 +4,8 @@
  */
 
 const BASE_URL = process.env.API_BASE_URL || "http://localhost:4000/api";
+const API_TEST_EMAIL = process.env.API_TEST_EMAIL;
+const API_TEST_PASSWORD = process.env.API_TEST_PASSWORD;
 
 const JOB_STATUSES = [
   "NEW",
@@ -45,6 +47,31 @@ async function verify() {
   console.log(`========================================\n`);
 
   let originalSettings = null;
+  if (!API_TEST_EMAIL || !API_TEST_PASSWORD) {
+    throw new Error("Set API_TEST_EMAIL and API_TEST_PASSWORD to an existing test account before running verification.");
+  }
+
+  const unauthenticatedResponse = await fetch(`${BASE_URL}/jobs`);
+  assert(unauthenticatedResponse.status === 401, "Protected job routes must reject unauthenticated requests");
+  const loginResponse = await fetch(`${BASE_URL}/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: API_TEST_EMAIL, password: API_TEST_PASSWORD }),
+  });
+  const loginBody = await loginResponse.json();
+  assert(loginResponse.status === 200, `Test account login failed: ${loginBody.message || loginResponse.status}`);
+  const sessionCookie = loginResponse.headers.get("set-cookie")?.split(";")[0];
+  assert(sessionCookie, "Login response did not set a session cookie");
+  const unauthenticatedFetch = globalThis.fetch;
+  globalThis.fetch = (input, init = {}) => {
+    const headers = new Headers(init.headers);
+    headers.set("Cookie", sessionCookie);
+    return unauthenticatedFetch(input, { ...init, headers });
+  };
+  await runTest("Protected API rejects unauthenticated access", async () => {
+    const res = await unauthenticatedFetch(`${BASE_URL}/jobs`);
+    assert(res.status === 401, `Expected 401 without a session cookie, got ${res.status}`);
+  });
 
   // 1. GET /health
   await runTest("GET /health returns 200 with status 'ok'", async () => {
@@ -149,6 +176,9 @@ async function verify() {
       body: JSON.stringify({
         role: "Full Stack Developer",
         location: "India",
+        experienceYears: 4,
+        education: "Bachelor's degree",
+        employmentType: "full_time",
       }),
     });
     assert(res.status === 200, `Expected 200, got ${res.status}`);
@@ -156,6 +186,9 @@ async function verify() {
     assert(json.success === true, "Expected success: true");
     assert(json.data.role === "Full Stack Developer", "Role mismatch");
     assert(json.data.location === "India", "Location mismatch");
+    assert(json.data.experienceYears === 4, "Experience preference mismatch");
+    assert(json.data.education === "Bachelor's degree", "Education preference mismatch");
+    assert(json.data.employmentType === "full_time", "Employment preference mismatch");
 
     // Restore original settings
     if (originalSettings) {
@@ -166,6 +199,9 @@ async function verify() {
           role: originalSettings.role,
           location: originalSettings.location,
           skills: originalSettings.skills,
+          experienceYears: originalSettings.experienceYears ?? null,
+          education: originalSettings.education || "",
+          employmentType: originalSettings.employmentType || "",
         }),
       });
     }
@@ -199,6 +235,13 @@ async function verify() {
       assert(typeof sampleJob.matchScore === "number", "Job must have matchScore");
       assert(Array.isArray(sampleJob.matchedSkills), "Job must have matchedSkills array");
       assert(Array.isArray(sampleJob.missingSkills), "Job must have missingSkills array");
+      assert(typeof sampleJob.provider === "string" && sampleJob.provider !== "mock", "Job must identify a real provider");
+      assert(typeof sampleJob.providerJobId === "string" && sampleJob.providerJobId.length > 0, "Job must retain provider's original ID");
+      assert(/^https?:\/\//.test(sampleJob.jobUrl), "Job must retain a valid source posting URL");
+      assert(
+        !sampleJob.externalApplicationUrl || /^https?:\/\//.test(sampleJob.externalApplicationUrl),
+        "Application URL must be a genuine HTTP(S) URL or empty"
+      );
     }
   });
 
@@ -265,6 +308,43 @@ async function verify() {
         body: JSON.stringify({ status: originalStatus, note: "Restored status" }),
       });
     });
+
+    await runTest("PATCH /jobs/:id persists application notes and date", async () => {
+      const originalNotes = sampleJob.notes || "";
+      const originalAppliedAt = sampleJob.appliedAt || null;
+      const applicationDate = new Date().toISOString();
+      const res = await fetch(`${BASE_URL}/jobs/${sampleJob._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes: "Verification application note", appliedAt: applicationDate }),
+      });
+      assert(res.status === 200, `Expected 200, got ${res.status}`);
+
+      const readBack = await fetch(`${BASE_URL}/jobs/${sampleJob._id}`);
+      const saved = await readBack.json();
+      assert(saved.data.notes === "Verification application note", "Application notes were not persisted");
+      assert(
+        new Date(saved.data.appliedAt).toISOString() === applicationDate,
+        "Application date was not persisted"
+      );
+
+      await fetch(`${BASE_URL}/jobs/${sampleJob._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notes: originalNotes, appliedAt: originalAppliedAt }),
+      });
+    });
+
+    await runTest("PATCH /jobs/:id rejects malformed application dates", async () => {
+      const res = await fetch(`${BASE_URL}/jobs/${sampleJob._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appliedAt: "not-a-date" }),
+      });
+      assert(res.status === 400, `Expected 400, got ${res.status}`);
+      const json = await res.json();
+      assert(json.success === false, "Expected success: false");
+    });
   } else {
     console.log("  - Skipped status update test (no jobs in DB yet)");
   }
@@ -292,14 +372,15 @@ async function verify() {
 
   // 18. Origin header test
   await runTest("CORS returns Access-Control-Allow-Origin header for allowed origin", async () => {
+    const allowedOrigin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
     const res = await fetch(`${BASE_URL}/health`, {
-      headers: { Origin: "http://localhost:5173" },
+      headers: { Origin: allowedOrigin },
     });
     assert(res.status === 200, `Expected 200, got ${res.status}`);
     const acao = res.headers.get("access-control-allow-origin");
     assert(
-      acao === "http://localhost:5173",
-      `Expected Access-Control-Allow-Origin: http://localhost:5173, got "${acao}"`
+      acao === allowedOrigin,
+      `Expected Access-Control-Allow-Origin: ${allowedOrigin}, got "${acao}"`
     );
   });
 

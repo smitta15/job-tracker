@@ -14,12 +14,13 @@ const router = (0, express_1.Router)();
  */
 router.get("/", async (req, res, next) => {
     try {
-        let settings = await Settings_1.default.findOne();
+        let settings = await Settings_1.default.findOne({ userId: req.userId });
         if (!settings) {
             settings = await Settings_1.default.create({
                 role: defaults_1.DEFAULT_ROLE,
                 location: defaults_1.DEFAULT_LOCATION,
                 skills: [...defaults_1.DEFAULT_SKILLS],
+                userId: req.userId,
             });
         }
         res.json({
@@ -38,17 +39,50 @@ router.get("/", async (req, res, next) => {
  */
 router.post("/", async (req, res, next) => {
     try {
-        const { role, location, skills } = req.body;
+        const { role, location, skills, experienceYears, education, employmentType } = req.body || {};
         if (!role || typeof role !== "string" || !role.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Job role is required and cannot be empty",
             });
         }
+        if (role.trim().length > 120) {
+            return res.status(400).json({
+                success: false,
+                message: "Job role cannot exceed 120 characters",
+            });
+        }
         if (!location || typeof location !== "string" || !location.trim()) {
             return res.status(400).json({
                 success: false,
                 message: "Location is required and cannot be empty",
+            });
+        }
+        if (location.trim().length > 120) {
+            return res.status(400).json({
+                success: false,
+                message: "Location cannot exceed 120 characters",
+            });
+        }
+        if (experienceYears !== undefined &&
+            experienceYears !== null &&
+            (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 60)) {
+            return res.status(400).json({
+                success: false,
+                message: "Experience must be a whole number between 0 and 60",
+            });
+        }
+        if (education !== undefined && (typeof education !== "string" || education.length > 120)) {
+            return res.status(400).json({
+                success: false,
+                message: "Education must be a string of 120 characters or fewer",
+            });
+        }
+        const allowedEmploymentTypes = ["", "full_time", "part_time", "contract", "internship"];
+        if (employmentType !== undefined && !allowedEmploymentTypes.includes(employmentType)) {
+            return res.status(400).json({
+                success: false,
+                message: `Employment type must be one of: ${allowedEmploymentTypes.slice(1).join(", ")}`,
             });
         }
         let cleanedSkills = undefined;
@@ -82,9 +116,10 @@ router.post("/", async (req, res, next) => {
             }
             cleanedSkills = uniqueSkills;
         }
-        let settings = await Settings_1.default.findOne();
+        let settings = await Settings_1.default.findOne({ userId: req.userId });
         if (!settings) {
             settings = new Settings_1.default({
+                userId: req.userId,
                 role: role.trim(),
                 location: location.trim(),
                 skills: cleanedSkills !== undefined ? cleanedSkills : [...defaults_1.DEFAULT_SKILLS],
@@ -97,9 +132,15 @@ router.post("/", async (req, res, next) => {
                 settings.skills = cleanedSkills;
             }
         }
+        if (experienceYears !== undefined)
+            settings.experienceYears = experienceYears;
+        if (education !== undefined)
+            settings.education = education.trim();
+        if (employmentType !== undefined)
+            settings.employmentType = employmentType;
         await settings.save();
         // Recompute match scores for all saved jobs after role/skills change
-        await (0, matching_service_1.recomputeAllMatchScores)();
+        await (0, matching_service_1.recomputeAllMatchScores)(String(req.userId));
         res.json({
             success: true,
             data: settings,

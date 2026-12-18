@@ -1,0 +1,38 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      MONGO_URI: mongodb://mongo:27017/job-tracker
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      NODE_ENV: ${NODE_ENV:-development}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      ADZUNA_APP_ID: ${ADZUNA_APP_ID:-}
+      ADZUNA_APP_KEY: ${ADZUNA_APP_KEY:-}
+      JOB_PROVIDERS: ${JOB_PROVIDERS:-adzuna,remotive}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      UPLOADS_DIR: /app/backend/uploads
+    expose:
+      - "4000"
+    depends_on:
+      - mongo
+    volumes:
+      - job_uploads:/app/backend/uploads
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:
+  job_uploads:

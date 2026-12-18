@@ -5,13 +5,14 @@ import { recomputeAllMatchScores } from "../services/matching.service";
 
 const router = Router();
 
-const getOrCreateSettings = async () => {
-  let settings = await Settings.findOne();
+const getOrCreateSettings = async (req: Request) => {
+  let settings = await Settings.findOne({ userId: req.userId });
   if (!settings) {
     settings = await Settings.create({
       role: DEFAULT_ROLE,
       location: DEFAULT_LOCATION,
       skills: [...DEFAULT_SKILLS],
+      userId: req.userId,
     });
   }
   return settings;
@@ -23,7 +24,7 @@ const getOrCreateSettings = async () => {
  */
 router.get("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const settings = await getOrCreateSettings();
+    const settings = await getOrCreateSettings(req);
     res.json({
       success: true,
       data: {
@@ -43,7 +44,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
  */
 router.post("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { skill } = req.body;
+    const { skill } = req.body || {};
 
     if (!skill || typeof skill !== "string" || !skill.trim()) {
       return res.status(400).json({
@@ -61,7 +62,7 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
       });
     }
 
-    const settings = await getOrCreateSettings();
+    const settings = await getOrCreateSettings(req);
 
     if (settings.skills.length >= MAX_SKILLS) {
       return res.status(400).json({
@@ -85,7 +86,7 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     await settings.save();
 
     // Recompute match scores for all saved jobs
-    await recomputeAllMatchScores();
+    await recomputeAllMatchScores(String(req.userId));
 
     res.json({
       success: true,
@@ -114,7 +115,7 @@ router.delete("/:skill", async (req: Request, res: Response, next: NextFunction)
     }
 
     const targetSkill = decodeURIComponent(rawSkill).trim().toLowerCase();
-    const settings = await getOrCreateSettings();
+    const settings = await getOrCreateSettings(req);
 
     const initialLength = settings.skills.length;
     settings.skills = settings.skills.filter(
@@ -131,7 +132,7 @@ router.delete("/:skill", async (req: Request, res: Response, next: NextFunction)
     await settings.save();
 
     // Recompute match scores for all saved jobs
-    await recomputeAllMatchScores();
+    await recomputeAllMatchScores(String(req.userId));
 
     res.json({
       success: true,

@@ -11,11 +11,11 @@ export const JOB_STATUSES = [
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const STATUS_LABELS: Record<JobStatus, string> = {
-  NEW: "New Job",
+  NEW: "New",
   APPLIED: "Applied",
-  ONLINE_ASSIGNMENT: "Online Assignment",
-  INTERVIEW: "Selected for Interview",
-  HR_ROUND: "Selected for HR Round",
+  ONLINE_ASSIGNMENT: "Online Assessment",
+  INTERVIEW: "Interview",
+  HR_ROUND: "HR Round",
   SELECTED: "Selected",
   REJECTED: "Rejected",
 };

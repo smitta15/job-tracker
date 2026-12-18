@@ -11,12 +11,13 @@ const router = Router();
  */
 router.get("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    let settings = await Settings.findOne();
+    let settings = await Settings.findOne({ userId: req.userId });
     if (!settings) {
       settings = await Settings.create({
         role: DEFAULT_ROLE,
         location: DEFAULT_LOCATION,
         skills: [...DEFAULT_SKILLS],
+        userId: req.userId,
       });
     }
 
@@ -36,7 +37,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
  */
 router.post("/", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { role, location, skills } = req.body;
+    const { role, location, skills, experienceYears, education, employmentType } = req.body || {};
 
     if (!role || typeof role !== "string" || !role.trim()) {
       return res.status(400).json({
@@ -44,11 +45,49 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
         message: "Job role is required and cannot be empty",
       });
     }
+    if (role.trim().length > 120) {
+      return res.status(400).json({
+        success: false,
+        message: "Job role cannot exceed 120 characters",
+      });
+    }
 
     if (!location || typeof location !== "string" || !location.trim()) {
       return res.status(400).json({
         success: false,
         message: "Location is required and cannot be empty",
+      });
+    }
+    if (location.trim().length > 120) {
+      return res.status(400).json({
+        success: false,
+        message: "Location cannot exceed 120 characters",
+      });
+    }
+
+    if (
+      experienceYears !== undefined &&
+      experienceYears !== null &&
+      (!Number.isInteger(experienceYears) || experienceYears < 0 || experienceYears > 60)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Experience must be a whole number between 0 and 60",
+      });
+    }
+
+    if (education !== undefined && (typeof education !== "string" || education.length > 120)) {
+      return res.status(400).json({
+        success: false,
+        message: "Education must be a string of 120 characters or fewer",
+      });
+    }
+
+    const allowedEmploymentTypes = ["", "full_time", "part_time", "contract", "internship"];
+    if (employmentType !== undefined && !allowedEmploymentTypes.includes(employmentType)) {
+      return res.status(400).json({
+        success: false,
+        message: `Employment type must be one of: ${allowedEmploymentTypes.slice(1).join(", ")}`,
       });
     }
 
@@ -87,9 +126,10 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
       cleanedSkills = uniqueSkills;
     }
 
-    let settings = await Settings.findOne();
+    let settings = await Settings.findOne({ userId: req.userId });
     if (!settings) {
       settings = new Settings({
+        userId: req.userId,
         role: role.trim(),
         location: location.trim(),
         skills: cleanedSkills !== undefined ? cleanedSkills : [...DEFAULT_SKILLS],
@@ -101,11 +141,14 @@ router.post("/", async (req: Request, res: Response, next: NextFunction) => {
         settings.skills = cleanedSkills;
       }
     }
+    if (experienceYears !== undefined) settings.experienceYears = experienceYears;
+    if (education !== undefined) settings.education = education.trim();
+    if (employmentType !== undefined) settings.employmentType = employmentType;
 
     await settings.save();
 
     // Recompute match scores for all saved jobs after role/skills change
-    await recomputeAllMatchScores();
+    await recomputeAllMatchScores(String(req.userId));
 
     res.json({
       success: true,

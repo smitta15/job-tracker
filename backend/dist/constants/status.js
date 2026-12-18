@@ -11,11 +11,11 @@ exports.JOB_STATUSES = [
     "REJECTED",
 ];
 exports.STATUS_LABELS = {
-    NEW: "New Job",
+    NEW: "New",
     APPLIED: "Applied",
-    ONLINE_ASSIGNMENT: "Online Assignment",
-    INTERVIEW: "Selected for Interview",
-    HR_ROUND: "Selected for HR Round",
+    ONLINE_ASSIGNMENT: "Online Assessment",
+    INTERVIEW: "Interview",
+    HR_ROUND: "HR Round",
     SELECTED: "Selected",
     REJECTED: "Rejected",
 };

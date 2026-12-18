@@ -8,13 +8,14 @@ const Settings_1 = __importDefault(require("../models/Settings"));
 const defaults_1 = require("../constants/defaults");
 const matching_service_1 = require("../services/matching.service");
 const router = (0, express_1.Router)();
-const getOrCreateSettings = async () => {
-    let settings = await Settings_1.default.findOne();
+const getOrCreateSettings = async (req) => {
+    let settings = await Settings_1.default.findOne({ userId: req.userId });
     if (!settings) {
         settings = await Settings_1.default.create({
             role: defaults_1.DEFAULT_ROLE,
             location: defaults_1.DEFAULT_LOCATION,
             skills: [...defaults_1.DEFAULT_SKILLS],
+            userId: req.userId,
         });
     }
     return settings;
@@ -25,7 +26,7 @@ const getOrCreateSettings = async () => {
  */
 router.get("/", async (req, res, next) => {
     try {
-        const settings = await getOrCreateSettings();
+        const settings = await getOrCreateSettings(req);
         res.json({
             success: true,
             data: {
@@ -45,7 +46,7 @@ router.get("/", async (req, res, next) => {
  */
 router.post("/", async (req, res, next) => {
     try {
-        const { skill } = req.body;
+        const { skill } = req.body || {};
         if (!skill || typeof skill !== "string" || !skill.trim()) {
             return res.status(400).json({
                 success: false,
@@ -59,7 +60,7 @@ router.post("/", async (req, res, next) => {
                 message: "Skill name cannot exceed 40 characters",
             });
         }
-        const settings = await getOrCreateSettings();
+        const settings = await getOrCreateSettings(req);
         if (settings.skills.length >= defaults_1.MAX_SKILLS) {
             return res.status(400).json({
                 success: false,
@@ -76,7 +77,7 @@ router.post("/", async (req, res, next) => {
         settings.skills.push(trimmedSkill);
         await settings.save();
         // Recompute match scores for all saved jobs
-        await (0, matching_service_1.recomputeAllMatchScores)();
+        await (0, matching_service_1.recomputeAllMatchScores)(String(req.userId));
         res.json({
             success: true,
             data: {
@@ -103,7 +104,7 @@ router.delete("/:skill", async (req, res, next) => {
             });
         }
         const targetSkill = decodeURIComponent(rawSkill).trim().toLowerCase();
-        const settings = await getOrCreateSettings();
+        const settings = await getOrCreateSettings(req);
         const initialLength = settings.skills.length;
         settings.skills = settings.skills.filter((s) => s.trim().toLowerCase() !== targetSkill);
         if (settings.skills.length === initialLength) {
@@ -114,7 +115,7 @@ router.delete("/:skill", async (req, res, next) => {
         }
         await settings.save();
         // Recompute match scores for all saved jobs
-        await (0, matching_service_1.recomputeAllMatchScores)();
+        await (0, matching_service_1.recomputeAllMatchScores)(String(req.userId));
         res.json({
             success: true,
             data: {

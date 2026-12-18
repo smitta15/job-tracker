@@ -75,6 +75,11 @@ export const computeRoleScore = (
   const titleFraction = titleMatches / tokens.length;
   const descFraction = descMatches / tokens.length;
 
+  if (!description?.trim()) {
+    return Math.round(titleFraction * 100);
+  }
+  if (titleFraction === 1) return 100;
+
   const score = Math.round(60 * titleFraction + 40 * descFraction);
   return Math.max(0, Math.min(100, score));
 };
@@ -95,8 +100,14 @@ export const computeSkillScore = (
  * Scores a single job against the user's role and skills settings.
  */
 export const scoreJob = (
-  job: { title: string; description: string },
-  settings: { role: string; skills: string[] }
+  job: { title: string; description: string; employmentType?: string },
+  settings: {
+    role: string;
+    skills: string[];
+    experienceYears?: number | null;
+    education?: string;
+    employmentType?: string;
+  }
 ) => {
   const role = settings?.role || DEFAULT_ROLE;
   const userSkills = settings?.skills || [];
@@ -108,11 +119,58 @@ export const scoreJob = (
 
   const roleScore = computeRoleScore(job.title || "", job.description || "", role);
   const skillScore = computeSkillScore(matchedSkills, userSkills);
-  const matchScore = Math.round(0.4 * roleScore + 0.6 * skillScore);
+  const text = `${job.title || ""} ${job.description || ""}`;
+  const yearsMatch = settings.experienceYears == null
+    ? null
+    : (() => {
+        const matches = [...text.matchAll(/(\d{1,2})\s*\+?\s*(?:years?|yrs?)(?:\s+of\s+experience)?/gi)]
+          .map((match) => Number(match[1]))
+          .filter(Number.isFinite);
+        if (matches.length === 0) return 50;
+        const minimum = Math.min(...matches);
+        return settings.experienceYears >= minimum ? 100 : 0;
+      })();
+  const educationLevel = (value: string): string => {
+    const normalized = value.toLowerCase();
+    if (/\bph\.?d\b|\bdoctorate\b/.test(normalized)) return "phd";
+    if (/\bmaster(?:'s|s)?\b/.test(normalized)) return "master";
+    if (/\bbachelor(?:'s|s)?\b/.test(normalized)) return "bachelor";
+    if (/\bassociate(?:'s)?\b/.test(normalized)) return "associate";
+    if (/\bdiploma\b/.test(normalized)) return "diploma";
+    return "";
+  };
+  const requestedEducation = settings.education?.trim()
+    ? educationLevel(settings.education)
+    : "";
+  const listedEducation = educationLevel(text);
+  const educationMatch = requestedEducation
+    ? listedEducation
+      ? listedEducation === requestedEducation ? 100 : 0
+      : 50
+    : null;
+  const employmentMatch = settings.employmentType
+    ? normalize(job.employmentType || "").includes(normalize(settings.employmentType).trim())
+      ? 100
+      : job.employmentType ? 0 : 50
+    : null;
+  const weights = [
+    { score: roleScore, weight: 40 },
+    ...(userSkills.length > 0 ? [{ score: skillScore, weight: 60 }] : []),
+    ...(yearsMatch === null ? [] : [{ score: yearsMatch, weight: 10 }]),
+    ...(educationMatch === null ? [] : [{ score: educationMatch, weight: 10 }]),
+    ...(employmentMatch === null ? [] : [{ score: employmentMatch, weight: 10 }]),
+  ];
+  const totalWeight = weights.reduce((sum, item) => sum + item.weight, 0);
+  const matchScore = Math.round(
+    weights.reduce((sum, item) => sum + item.score * item.weight, 0) / totalWeight
+  );
 
   return {
     roleScore,
     skillScore,
+    experienceScore: yearsMatch,
+    educationScore: educationMatch,
+    employmentScore: employmentMatch,
     matchScore,
     matchedSkills,
     missingSkills,
@@ -123,8 +181,10 @@ export const scoreJob = (
  * Recomputes match scores for all stored jobs in the database.
  * Uses bulkWrite for optimal performance.
  */
-export const recomputeAllMatchScores = async (): Promise<number> => {
-  let settings = await Settings.findOne();
+export const recomputeAllMatchScores = async (userId?: string): Promise<number> => {
+  let settings = userId
+    ? await Settings.findOne({ userId })
+    : await Settings.findOne();
   if (!settings) {
     settings = await Settings.create({
       role: DEFAULT_ROLE,
@@ -133,7 +193,7 @@ export const recomputeAllMatchScores = async (): Promise<number> => {
     });
   }
 
-  const jobs = await Job.find({});
+  const jobs = userId ? await Job.find({ userId }) : await Job.find({});
   if (jobs.length === 0) return 0;
 
   const bulkOps = jobs.map((job) => {

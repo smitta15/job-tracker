@@ -26,6 +26,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importStar(require("mongoose"));
 const defaults_1 = require("../constants/defaults");
 const SettingsSchema = new mongoose_1.Schema({
+    userId: { type: mongoose_1.Schema.Types.ObjectId, ref: "User", required: true, unique: true, index: true },
     role: {
         type: String,
         required: true,
@@ -41,6 +42,29 @@ const SettingsSchema = new mongoose_1.Schema({
     skills: {
         type: [String],
         default: () => [...defaults_1.DEFAULT_SKILLS],
+    },
+    experienceYears: {
+        type: Number,
+        default: null,
+        min: 0,
+        max: 60,
+    },
+    education: {
+        type: String,
+        default: "",
+        trim: true,
+        maxlength: 120,
+    },
+    employmentType: {
+        type: String,
+        default: "",
+        trim: true,
+        enum: ["", "full_time", "part_time", "contract", "internship"],
+    },
+    providerSyncAt: {
+        type: Map,
+        of: Date,
+        default: () => new Map(),
     },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Settings", SettingsSchema);
