@@ -33,7 +33,7 @@ export class AdzunaJobProvider implements JobProvider {
     const jobs: RawJob[] = [];
     for (let page = 1; page <= 2; page += 1) {
       let data: { results?: AdzunaListing[] } | null = null;
-      for (let attempt = 1; attempt <= 3 && !data; attempt += 1) {
+      for (let attempt = 1; attempt <= 5 && !data; attempt += 1) {
         try {
           const response = await axios.get<{ results?: AdzunaListing[] }>(
             `https://api.adzuna.com/v1/api/jobs/${encodeURIComponent(this.country)}/search/${page}`,
@@ -51,8 +51,8 @@ export class AdzunaJobProvider implements JobProvider {
           );
           data = response.data;
         } catch (error: any) {
-          if (attempt === 3) throw error;
-          await sleep(attempt * 500);
+          if (attempt === 5) throw error;
+          await sleep(1000 * 2 ** (attempt - 1));
         }
       }
       if (!data) continue;

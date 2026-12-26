@@ -299,7 +299,13 @@ const canonicalizeUrl = (value: string): string => {
   }
 };
 
-const getErrorMessage = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
+const getErrorMessage = (error: unknown): string => {
+  const err = error as { message?: string; code?: string };
+  const message = error instanceof Error ? error.message : String(error);
+  if (err?.code === "EAI_AGAIN" || err?.code === "ENOTFOUND") {
+    return `DNS lookup failed for the provider (${err.code}). Check the server's DNS/network connection and retry.`;
+  }
+  return message;
+};
 
 export const jobFetcherService = new JobFetcherService();

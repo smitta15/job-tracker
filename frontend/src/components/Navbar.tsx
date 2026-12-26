@@ -2,10 +2,10 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import {
   BriefcaseBusiness,
-  ChevronLeft,
-  ChevronRight,
   FileUser,
   LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   Bookmark,
@@ -59,6 +59,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="sidebar-brand-mark"><BriefcaseBusiness size={19} /></span>
           {!collapsed && <span>JOBTRACKER</span>}
         </NavLink>
+        {/*<button type="button" className="sidebar-toggle" onClick={onToggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+          {collapsed ? <PanelLeftOpen size={19} /> : <PanelLeftClose size={19} />}
+        </button>*/}
         <button className="sidebar-mobile-close" onClick={onCloseMobile} aria-label="Close navigation"><X size={18} /></button>
       </div>
 
@@ -88,10 +91,6 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="sidebar-avatar">{userName.trim().charAt(0).toUpperCase() || "J"}</span>
           {!collapsed && <span className="sidebar-user-name" title={userName}>{userName}</span>}
         </div>
-        <button className="sidebar-collapse" onClick={onToggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
-          {collapsed ? <ChevronRight size={17} /> : <ChevronLeft size={17} />}
-          {!collapsed && <span>Collapse menu</span>}
-        </button>
       </div>
     </aside>
   </>

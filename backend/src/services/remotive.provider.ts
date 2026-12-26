@@ -27,7 +27,7 @@ export class RemotiveJobProvider implements JobProvider {
 
   public async searchJobs(params: { role: string; location: string }): Promise<RawJob[]> {
     let data: { jobs?: RemotiveListing[] } | null = null;
-    for (let attempt = 1; attempt <= 3 && !data; attempt += 1) {
+    for (let attempt = 1; attempt <= 5 && !data; attempt += 1) {
       try {
         const response = await axios.get<{ jobs?: RemotiveListing[] }>(
           "https://remotive.com/api/remote-jobs",
@@ -39,8 +39,8 @@ export class RemotiveJobProvider implements JobProvider {
         );
         data = response.data;
       } catch (error: any) {
-        if (attempt === 3) throw error;
-        await sleep(attempt * 500);
+        if (attempt === 5) throw error;
+        await sleep(1000 * 2 ** (attempt - 1));
       }
     }
     if (!data) return [];

@@ -240,5 +240,12 @@ const canonicalizeUrl = (value) => {
         return "";
     }
 };
-const getErrorMessage = (error) => error instanceof Error ? error.message : String(error);
+const getErrorMessage = (error) => {
+    const err = error;
+    const message = error instanceof Error ? error.message : String(error);
+    if (err?.code === "EAI_AGAIN" || err?.code === "ENOTFOUND") {
+        return `DNS lookup failed for the provider (${err.code}). Check the server's DNS/network connection and retry.`;
+    }
+    return message;
+};
 exports.jobFetcherService = new JobFetcherService();
